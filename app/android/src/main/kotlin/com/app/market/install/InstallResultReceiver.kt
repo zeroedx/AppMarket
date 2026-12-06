@@ -24,6 +24,7 @@ class InstallResultReceiver : BroadcastReceiver(), KoinComponent {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_INSTALL_STATUS) return
         val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return
+        val sessionId = intent.getIntExtra(EXTRA_SESSION_ID, -1).takeIf { it >= 0 } ?: return
         val packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
         val displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME).orEmpty().ifBlank { packageName }
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
@@ -33,7 +34,7 @@ class InstallResultReceiver : BroadcastReceiver(), KoinComponent {
             try {
                 withTimeoutOrNull(BROADCAST_TIMEOUT_MS.milliseconds) {
                     if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                        runCatching { handler.onPendingUserAction(taskId) }
+                        if (!handler.onPendingUserAction(taskId, sessionId)) return@withTimeoutOrNull
                         val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                         } else {
@@ -45,16 +46,16 @@ class InstallResultReceiver : BroadcastReceiver(), KoinComponent {
                         if (!launched && confirmIntent == null) {
                             val message = "System installer did not provide a confirmation intent"
                             runCatching {
-                                handler.onResult(taskId, PackageInstaller.STATUS_FAILURE_BLOCKED, message)
+                                handler.onResult(taskId, sessionId, PackageInstaller.STATUS_FAILURE_BLOCKED, message)
                             }
                         }
                     } else {
-                        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
-                            // 用户在系统确认页主动取消：抑制随后的失败态通知
-                            notifications.onUserAborted(packageName)
-                        }
                         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                        runCatching { handler.onResult(taskId, status, message) }
+                        runCatching {
+                            handler.onResult(taskId, sessionId, status, message) {
+                                notifications.onUserAborted(packageName)
+                            }
+                        }
                     }
                 }
             } finally {

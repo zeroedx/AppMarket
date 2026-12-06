@@ -1,10 +1,16 @@
 package com.app.market.domain.model.install
 
+import kotlinx.coroutines.CompletableDeferred
+
 sealed interface InstallEvent {
     data object Preparing : InstallEvent
     data class Progress(val completed: Long, val total: Long) : InstallEvent
     data class Downloaded(val savedPackageId: String) : InstallEvent
-    data class SessionReady(val sessionId: Int, val savedPackageId: String?) : InstallEvent
+    data class SessionReady(
+        val sessionId: Int,
+        val savedPackageId: String?,
+        val recorded: CompletableDeferred<Boolean> = CompletableDeferred(),
+    ) : InstallEvent
     data class Committed(val sessionId: Int, val savedPackageId: String?) : InstallEvent
     data class ExternalInstallerPrepared(
         val installerPackageName: String,

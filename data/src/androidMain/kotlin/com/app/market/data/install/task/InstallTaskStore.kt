@@ -27,6 +27,7 @@ internal data class InstallTaskRecord(
     val externalInstallerPackage: String? = null,
     val errorMessage: String = "",
     val modifiedAt: Long = System.currentTimeMillis(),
+    val installStartedAt: Long? = null,
 )
 
 /** 安装任务记录。读走内存，写合并落盘——持久化只为跨进程存活。 */
@@ -51,13 +52,17 @@ internal class InstallTaskStore(
         scheduleFlush()
     }
 
-    suspend fun update(id: String, transform: (InstallTaskRecord) -> InstallTaskRecord): InstallTaskRecord? = mutex.withLock {
+    suspend fun update(
+        id: String,
+        persistImmediately: Boolean = false,
+        transform: (InstallTaskRecord) -> InstallTaskRecord,
+    ): InstallTaskRecord? = mutex.withLock {
         val current = loaded()
         val index = current.indexOfFirst { it.id == id }
         if (index < 0) return@withLock null
         val updated = transform(current[index]).copy(modifiedAt = System.currentTimeMillis())
         current[index] = updated
-        scheduleFlush()
+        if (persistImmediately) writeLocked(current) else scheduleFlush()
         updated
     }
 
@@ -78,20 +83,23 @@ internal class InstallTaskStore(
         }.getOrDefault(mutableListOf())
     }
 
-    /** 合并同一批状态流转的写入；调用方已持有 [mutex]。标志在取快照时清零，否则落盘期间的变更会被吞掉。 */
+    /** 合并一批状态更新，并在锁内按顺序写入。 */
     private fun scheduleFlush() {
         if (flushScheduled) return
         flushScheduled = true
         scope.launch {
             delay(FLUSH_DELAY_MS)
-            val snapshot = mutex.withLock {
+            mutex.withLock {
                 flushScheduled = false
-                records?.toList()
-            } ?: return@launch
-            val array = JSONArray()
-            snapshot.forEach { array.put(it.toJson()) }
-            runCatching { preferences.put(RecordsKey, array.toString()) }
+                records?.let { runCatching { writeLocked(it) } }
+            }
         }
+    }
+
+    private suspend fun writeLocked(records: List<InstallTaskRecord>) {
+        val array = JSONArray()
+        records.forEach { array.put(it.toJson()) }
+        preferences.put(RecordsKey, array.toString())
     }
 
     private fun InstallTaskRecord.toJson(): JSONObject = JSONObject().apply {
@@ -105,6 +113,7 @@ internal class InstallTaskStore(
         sessionId?.let { put("sessionId", it) }
         externalInstallerPackage?.let { put("externalInstallerPackage", it) }
         put("modifiedAt", modifiedAt)
+        installStartedAt?.let { put("installStartedAt", it) }
     }
 
     private fun JSONObject.toRecord(): InstallTaskRecord? {
@@ -121,6 +130,7 @@ internal class InstallTaskStore(
             sessionId = if (has("sessionId")) optInt("sessionId") else null,
             externalInstallerPackage = optString("externalInstallerPackage").takeIf { it.isNotBlank() },
             modifiedAt = optLong("modifiedAt"),
+            installStartedAt = optLong("installStartedAt").takeIf { it > 0L },
         )
     }
 

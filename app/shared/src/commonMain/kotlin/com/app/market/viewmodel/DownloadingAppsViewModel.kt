@@ -3,6 +3,8 @@ package com.app.market.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.app.market.domain.model.download.DownloadState
+import com.app.market.domain.model.download.DownloadTaskKey
+import com.app.market.domain.model.download.taskKey
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.repository.DownloadRepository
@@ -23,25 +25,30 @@ class DownloadingAppsViewModel(
 ) : ViewModel() {
 
     val downloadStates: StateFlow<Map<String, DownloadState>> = downloads.states
-    private val pendingResumes = mutableSetOf<String>()
+    private val pendingResumes = mutableSetOf<DownloadTaskKey>()
 
     /** 任务记录里的下载地址可能已过期，恢复前重新拉取元数据；同版本任务会复用暂存数据续传。 */
     fun resume(state: DownloadState) {
-        if (!pendingResumes.add(state.packageName)) return
+        val key = state.taskKey
+        if (!pendingResumes.add(key)) return
         viewModelScope.launch {
             try {
                 val source = state.source
                     ?: prefs.searchSources.value.firstOrNull()
                     ?: AppSource.Default.first()
                 runCatchingCancellable {
-                    sources.downloadMeta(source, state.toAppInfo(source), state.displayName)
+                    val refreshed = if (state.installAfterDownload) {
+                        runCatchingCancellable {
+                            sources.downloadMeta(source, state.toAppInfo(source), state.displayName)
+                        }.getOrNull()
+                    } else null
+                    check(downloads.resume(key, refreshed)) { getString(Res.string.download_failed) }
                 }
-                    .onSuccess { downloads.start(it) }
                     .onFailure { error ->
                         uiPlatform.showToast(error.message ?: getString(Res.string.download_failed))
                     }
             } finally {
-                pendingResumes.remove(state.packageName)
+                pendingResumes.remove(key)
             }
         }
     }
@@ -54,8 +61,8 @@ class DownloadingAppsViewModel(
         packageName = packageName,
         displayName = displayName,
         publisherName = "",
-        versionName = "",
-        versionCode = 0L,
+        versionName = versionName,
+        versionCode = versionCode,
         icon = icon,
         apkSize = 0L,
         ratingScore = 0.0,

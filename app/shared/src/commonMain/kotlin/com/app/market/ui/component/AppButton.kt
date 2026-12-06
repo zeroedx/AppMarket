@@ -242,6 +242,7 @@ fun AppActionButton(
     onResumeDownload: () -> Unit,
     onInstallDownloaded: (String) -> Unit,
     onCancel: (String) -> Unit,
+    showDownloadOnlyResume: Boolean = false,
 ) {
     // 无账号体系可执行预约,按钮仅作状态展示。
     if (actionKind == AppActionKind.RESERVE) {
@@ -256,7 +257,8 @@ fun AppActionButton(
         return
     }
 
-    val activePhase = downloadState?.phase in ActiveDownloadPhases
+    val activePhase = downloadState?.phase in ActiveDownloadPhases &&
+            (downloadState?.isPaused != true || downloadState.installAfterDownload || showDownloadOnlyResume)
     // Active transfer or install: the button itself becomes the progress indicator.
     if (downloadState != null && activePhase) {
         val percent = downloadState.progress

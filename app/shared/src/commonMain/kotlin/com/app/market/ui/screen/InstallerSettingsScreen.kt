@@ -36,8 +36,6 @@ import com.app.market.resources.installer_no_user_action
 import com.app.market.resources.installer_no_user_action_summary
 import com.app.market.resources.installer_none
 import com.app.market.resources.installer_pick
-import com.app.market.resources.installer_save_to_downloads
-import com.app.market.resources.installer_save_to_downloads_summary
 import com.app.market.resources.installer_section
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.MarketScaffold
@@ -115,27 +113,12 @@ fun InstallerSettingsScreen(
             }
 
             item(key = "save") {
-                val deleteAfterInstall = state.mode == InstallerMode.THIRD_PARTY
                 Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
-                        title = stringResource(
-                            if (deleteAfterInstall) {
-                                Res.string.installer_delete_after_install
-                            } else {
-                                Res.string.installer_save_to_downloads
-                            }
-                        ),
-                        summary = stringResource(
-                            if (deleteAfterInstall) {
-                                Res.string.installer_delete_after_install_summary
-                            } else {
-                                Res.string.installer_save_to_downloads_summary
-                            }
-                        ),
-                        checked = if (deleteAfterInstall) !state.saveToDownloads else state.saveToDownloads,
-                        onCheckedChange = { checked ->
-                            viewModel.setSaveToDownloads(if (deleteAfterInstall) !checked else checked)
-                        },
+                        title = stringResource(Res.string.installer_delete_after_install),
+                        summary = stringResource(Res.string.installer_delete_after_install_summary),
+                        checked = !state.saveToDownloads,
+                        onCheckedChange = { viewModel.setSaveToDownloads(!it) },
                     )
                     if (
                         state.mode == InstallerMode.STANDARD &&

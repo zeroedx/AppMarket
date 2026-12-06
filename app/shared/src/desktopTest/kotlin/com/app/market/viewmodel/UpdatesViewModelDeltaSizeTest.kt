@@ -7,6 +7,16 @@ import kotlin.test.assertEquals
 
 class UpdatesViewModelDeltaSizeTest {
     @Test
+    fun installCompletedDuringRefreshIsNotRestoredByAStaleResult() {
+        val stale = app(deltaSize = 0L, versionCode = 2)
+        val newer = stale.copy(versionCode = 3)
+        val installed = mapOf(stale.packageName to 2L)
+
+        assertEquals(emptyList(), updatesStillAvailable(listOf(stale), installed))
+        assertEquals(listOf(newer), updatesStillAvailable(listOf(newer), installed))
+    }
+
+    @Test
     fun compatibleLiveResultKeepsKnownDeltaSize() {
         val cached = app(deltaSize = 128L, displayName = "Cached")
         val live = app(deltaSize = 0L, displayName = "Live")

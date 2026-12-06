@@ -6,6 +6,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import com.app.market.data.install.InstalledApk
 import com.app.market.data.install.platform.PackageChangeHandler
 import com.app.market.domain.model.installed.PackageChange
 import com.app.market.domain.repository.PackageRepository
@@ -54,6 +55,11 @@ class PackageRepositoryImpl(private val context: Context) : PackageRepository, P
 
     override suspend fun freshInstalledVersionCode(packageName: String): Long? =
         withContext(Dispatchers.IO) { packageInfo(packageName)?.let(::versionCode) }
+
+    internal suspend fun freshInstalledApk(packageName: String): InstalledApk? =
+        withContext(Dispatchers.IO) {
+            packageInfo(packageName)?.let { InstalledApk(versionCode(it), it.lastUpdateTime) }
+        }
 
     @Synchronized
     private fun installedVersionMap(): Map<String, Long> {

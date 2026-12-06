@@ -44,6 +44,7 @@ internal class DesktopDownloadDataSource(
 
     override val pendingUserAction: StateFlow<InstallUserAction?> = MutableStateFlow(null)
     private val activeJobs = ConcurrentHashMap<DownloadTaskKey, Job>()
+    private val taskMetadata = ConcurrentHashMap<DownloadTaskKey, DownloadMeta>()
 
     override fun start(meta: DownloadMeta, installAfterDownload: Boolean) {
         val packageName = meta.packageName
@@ -57,6 +58,7 @@ internal class DesktopDownloadDataSource(
             versionName = meta.versionName,
             versionCode = meta.versionCode,
             source = meta.source,
+            installAfterDownload = installAfterDownload,
         )
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val currentJob = coroutineContext.job
@@ -68,6 +70,7 @@ internal class DesktopDownloadDataSource(
                 previous.join()
                 activeJobs.remove(taskKey, previous)
             }
+            taskMetadata[taskKey] = meta
             try {
                 updateIfActive(taskKey, currentJob) {
                     it.copy(phase = DownloadPhase.DOWNLOADING, errorMessage = "")
@@ -87,6 +90,7 @@ internal class DesktopDownloadDataSource(
                 updateIfActive(taskKey, currentJob) {
                     it.copy(progress = 100, phase = DownloadPhase.DOWNLOADED, errorMessage = "")
                 }
+                taskMetadata.remove(taskKey, meta)
                 if (activeJobs[taskKey] === currentJob) openDirectory(directory)
             } catch (error: CancellationException) {
                 // 终态由协程自己在不可取消上下文里落，cancel() 只发信号——两边都写会让状态被覆盖回下载中
@@ -113,6 +117,17 @@ internal class DesktopDownloadDataSource(
 
     override fun install(packageName: String) = Unit
 
+    override suspend fun resume(taskKey: DownloadTaskKey, refreshedMeta: DownloadMeta?): Boolean {
+        val state = mutableTaskStates.value[taskKey] ?: return false
+        if (state.phase != DownloadPhase.PAUSED && state.phase != DownloadPhase.FAILED) return false
+        val original = taskMetadata[taskKey] ?: return false
+        val meta = refreshedMeta?.takeIf {
+            state.installAfterDownload && it.taskKey == taskKey && it.source == original.source
+        } ?: original
+        start(meta, state.installAfterDownload)
+        return true
+    }
+
     override fun cancel(packageName: String) {
         val currentKey = mutableStates.value[packageName]?.taskKey
         val job = currentKey?.let(activeJobs::get)
@@ -131,6 +146,7 @@ internal class DesktopDownloadDataSource(
         jobs.forEach(Job::cancel)
         mutableStates.update { it - packageName }
         mutableTaskStates.update { states -> states.filterKeys { it.packageName != packageName } }
+        taskMetadata.keys.removeAll { it.packageName == packageName }
         // 用户明确删除了任务，暂存的半成品也要一并清掉，否则最长会占盘两周。
         // 等旧任务退出后再判一次有无接管者——否则会删掉用户"取消后立刻重下"新建的暂存目录。
         scope.launch(Dispatchers.IO) {

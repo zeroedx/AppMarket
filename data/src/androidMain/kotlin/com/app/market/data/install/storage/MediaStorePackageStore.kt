@@ -7,19 +7,26 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.app.market.data.platform.debugLog
 import com.app.market.domain.model.install.InstallRequest
 import com.app.market.domain.model.installer.SavedPackage
 import com.app.market.domain.model.installer.SavedPackageArtifact
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
 
 internal class MediaStorePackageStore(
     private val context: Context,
     private val index: SavedPackageIndex,
 ) {
+    private val cleanupMutex = Mutex()
+
     suspend fun createPending(request: InstallRequest): PendingSavedPackage = withContext(Dispatchers.IO) {
         val targets = mutableListOf<PendingArtifactTarget>()
         try {
@@ -34,25 +41,58 @@ internal class MediaStorePackageStore(
     }
 
     suspend fun list(): List<SavedPackage> = withContext(Dispatchers.IO) {
-        val valid = mutableListOf<SavedPackage>()
-        index.all().forEach { saved ->
-            if (saved.artifacts.all { canRead(Uri.parse(it.uri)) }) {
-                valid += saved
-            } else {
-                index.remove(saved.id)
+        cleanupMutex.withLock {
+            val pending = index.pendingCleanup()
+            val valid = mutableListOf<SavedPackage>()
+            index.all().forEach { saved ->
+                if (saved.id !in pending) {
+                    if (saved.artifacts.all { canRead(Uri.parse(it.uri)) }) {
+                        valid += saved
+                    } else {
+                        index.remove(saved.id)
+                    }
+                }
             }
+            valid.sortedByDescending { it.modifiedAt }
         }
-        valid.sortedByDescending { it.modifiedAt }
     }
 
     suspend fun get(id: String): SavedPackage? = withContext(Dispatchers.IO) {
-        index.get(id)?.takeIf { saved -> saved.artifacts.all { canRead(Uri.parse(it.uri)) } }
+        cleanupMutex.withLock {
+            if (id in index.pendingCleanup()) return@withLock null
+            index.get(id)?.takeIf { saved -> saved.artifacts.all { canRead(Uri.parse(it.uri)) } }
+        }
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
-        val saved = index.get(id) ?: return@withContext
-        saved.artifacts.forEach { artifact -> deleteUri(Uri.parse(artifact.uri)) }
+        cleanupMutex.withLock { deleteLocked(id) }
+    }
+
+    suspend fun deleteAfterInstall(id: String) = withContext(Dispatchers.IO) {
+        cleanupMutex.withLock {
+            index.markForCleanup(id)
+            deleteLocked(id)
+        }
+    }
+
+    suspend fun retryPendingCleanup() = withContext(Dispatchers.IO) {
+        cleanupMutex.withLock {
+            index.pendingCleanup().forEach { id ->
+                try {
+                    deleteLocked(id)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    debugLog("InstallTask") { "Saved APK cleanup for $id failed: $error" }
+                }
+            }
+        }
+    }
+
+    private suspend fun deleteLocked(id: String) {
+        index.get(id)?.artifacts?.forEach { artifact -> deleteUri(Uri.parse(artifact.uri)) }
         index.remove(id)
+        index.finishCleanup(id)
     }
 
     /**
@@ -166,8 +206,16 @@ internal class MediaStorePackageStore(
 
     private fun deleteUri(uri: Uri) {
         when (uri.scheme) {
-            "content" -> context.contentResolver.delete(uri, null, null)
-            "file", null -> File(requireNotNull(uri.path)).delete()
+            "content" -> {
+                val resolver = context.contentResolver
+                if (resolver.delete(uri, null, null) == 0) {
+                    val missing = resolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+                        ?.use { !it.moveToFirst() }
+                    check(missing == true) { "Unable to delete saved package: $uri" }
+                }
+            }
+            "file", null -> Files.deleteIfExists(File(requireNotNull(uri.path)).toPath())
+            else -> error("Unsupported saved package URI: $uri")
         }
     }
 

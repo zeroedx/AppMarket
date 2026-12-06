@@ -6,6 +6,12 @@ import kotlin.test.assertTrue
 
 class InstallerPreferenceKeysTest {
     @Test
+    fun apkCleanupDefaultsToEnabledForFreshAndMigratedSettings() {
+        assertFalse(InstallerPreferenceKeys.SaveToDownloads.default)
+        assertTrue(InstallerPreferenceKeys.LegacyDeleteAfterInstall.default)
+    }
+
+    @Test
     fun deltaUpdatesDefaultToEnabled() {
         assertTrue(InstallerPreferenceKeys.DeltaUpdate.default)
     }

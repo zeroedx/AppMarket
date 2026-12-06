@@ -123,7 +123,9 @@ internal class AndroidInstallRepositoryImpl(
 
             val savedPackage = pendingPackage?.publish()
             published = savedPackage != null
-            send(InstallEvent.SessionReady(createdSessionId, savedPackage?.id))
+            val ready = InstallEvent.SessionReady(createdSessionId, savedPackage?.id)
+            send(ready)
+            if (!ready.recorded.await()) return@channelFlow
             session.commit(
                 statusIntentFactory.create(request.id, createdSessionId, request.packageName, request.displayName)
             )

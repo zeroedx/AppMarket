@@ -35,12 +35,14 @@ class DesktopPackageDownloaderResumeTest {
     }
     private val receivedRanges = CopyOnWriteArrayList<String?>()
     private var rangeSupported = true
+    private var wrongRange = false
 
     @BeforeTest
     fun setUp() {
         root = Files.createTempDirectory("appmarket-download-test")
         receivedRanges.clear()
         rangeSupported = true
+        wrongRange = false
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/app.apk") { exchange ->
                 val range = exchange.requestHeaders.getFirst("Range")
@@ -53,11 +55,13 @@ class DesktopPackageDownloaderResumeTest {
                     ?.toInt()
                     ?.coerceIn(0, payload.size)
                     ?: 0
-                val body = payload.copyOfRange(offset, payload.size)
+                val replyStart = if (wrongRange && offset > 0) offset - 1 else offset
+                val replyEnd = if (wrongRange && offset > 0) payload.size - 1 else payload.size
+                val body = payload.copyOfRange(replyStart, replyEnd)
                 if (offset > 0) {
                     exchange.responseHeaders.add(
                         "Content-Range",
-                        "bytes $offset-${payload.size - 1}/${payload.size}",
+                        "bytes $replyStart-${replyEnd - 1}/${payload.size}",
                     )
                     exchange.sendResponseHeaders(206, body.size.toLong())
                 } else {
@@ -118,6 +122,19 @@ class DesktopPackageDownloaderResumeTest {
         // 第一次带 Range 被 200 拒绝，重置后第二次全量
         assertEquals(listOf<String?>("bytes=$RESUME_OFFSET-", null), receivedRanges)
         assertTrue(progress.contains(0L))
+    }
+
+    @Test
+    fun wrongRangeRestartsEvenWithoutAChecksum() = runBlocking {
+        wrongRange = true
+        val meta = meta(hash = "")
+        Files.createDirectories(stagingDirectory(meta))
+        Files.write(stagingFile(meta), payload.copyOfRange(0, RESUME_OFFSET))
+
+        val directory = downloader().download(meta) { _, _ -> }
+
+        assertContentEquals(payload, Files.readAllBytes(directory.resolve(fileName(meta))))
+        assertEquals(listOf<String?>("bytes=$RESUME_OFFSET-", null), receivedRanges)
     }
 
     @Test

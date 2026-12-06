@@ -15,6 +15,7 @@ interface DownloadRepository {
     val deltaFallbacks: SharedFlow<DeltaFallback>
     val pendingUserAction: StateFlow<InstallUserAction?>
     fun start(meta: DownloadMeta, installAfterDownload: Boolean = true)
+    suspend fun resume(taskKey: DownloadTaskKey, refreshedMeta: DownloadMeta? = null): Boolean
     fun install(packageName: String)
     fun cancel(packageName: String)
     fun cancel(packageName: String, versionCode: Long)

@@ -157,6 +157,7 @@ private fun DownloadingAppRow(
             onResumeDownload = onResume,
             onInstallDownloaded = onInstallDownloaded,
             onCancel = onCancel,
+            showDownloadOnlyResume = true,
             minHeight = 34.dp,
             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             modifier = Modifier.width(70.dp),

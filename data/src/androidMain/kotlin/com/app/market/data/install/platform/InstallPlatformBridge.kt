@@ -25,7 +25,14 @@ interface InstallTaskProcessor {
 }
 
 interface InstallResultHandler {
-    suspend fun onPendingUserAction(taskId: String)
-    suspend fun onResult(taskId: String, status: Int, message: String?)
+    fun reconcilePendingInstalls()
+    suspend fun onPendingUserAction(taskId: String, sessionId: Int): Boolean
+    suspend fun onResult(
+        taskId: String,
+        sessionId: Int,
+        status: Int,
+        message: String?,
+        onUserAborted: () -> Unit = {},
+    )
     suspend fun onPackageChanged(packageName: String)
 }

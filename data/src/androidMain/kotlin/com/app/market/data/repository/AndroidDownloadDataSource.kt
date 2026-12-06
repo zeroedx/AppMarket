@@ -3,11 +3,11 @@ package com.app.market.data.repository
 import android.content.pm.PackageInstaller
 import com.app.market.data.download.PlatformDownloadDataSource
 import com.app.market.data.install.DeltaFallbackBus
+import com.app.market.data.install.InstalledApk
 import com.app.market.data.install.RemotePackageDownloader
 import com.app.market.data.install.platform.InstallResultHandler
 import com.app.market.data.install.platform.InstallTaskLauncher
 import com.app.market.data.install.platform.InstallTaskProcessor
-import com.app.market.data.install.platform.PackageChangeHandler
 import com.app.market.data.install.platform.SavedPackageInstallLauncher
 import com.app.market.data.install.storage.ArtifactStagingStore
 import com.app.market.data.install.storage.MediaStorePackageStore
@@ -30,7 +30,6 @@ import com.app.market.domain.model.install.InstallUserAction
 import com.app.market.domain.model.installer.InstallerMode
 import com.app.market.domain.repository.InstallRepository
 import com.app.market.domain.repository.InstallerPreferencesRepository
-import com.app.market.domain.repository.PackageRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -62,9 +61,8 @@ internal class AndroidDownloadDataSource(
     private val packageStore: MediaStorePackageStore,
     private val staging: ArtifactStagingStore,
     private val preferences: InstallerPreferencesRepository,
-    private val packages: PackageRepository,
+    private val packages: PackageRepositoryImpl,
     private val launcher: InstallTaskLauncher,
-    private val packageChanges: PackageChangeHandler,
     private val deltaFallbackBus: DeltaFallbackBus,
     private val scope: CoroutineScope,
 ) : PlatformDownloadDataSource, InstallTaskProcessor, InstallResultHandler, SavedPackageInstallLauncher {
@@ -137,6 +135,34 @@ internal class AndroidDownloadDataSource(
             } ?: return@launch
             launchTask(record)
         }
+    }
+
+    override suspend fun resume(taskKey: DownloadTaskKey, refreshedMeta: DownloadMeta?): Boolean {
+        restored.await()
+        val record = lifecycleMutex.withLock {
+            val original = tasks.all().lastOrNull { it.taskKey == taskKey } ?: return false
+            if (original.phase !in ResumablePhases) return false
+            val request = refreshedMeta?.takeIf {
+                original.installAfterDownload &&
+                        it.taskKey == taskKey && it.source == original.request.marketSource &&
+                        original.request.sourceSavedPackageId == null &&
+                        original.request.artifacts.none { artifact -> artifact.source is InstallSource.Delta }
+            }?.toInstallRequest(original.id, original.request.saveToDownloads, deltaUpdateEnabled = false)
+                ?: original.request
+            original.copy(
+                request = request,
+                phase = DownloadPhase.QUEUED,
+                sessionId = null,
+                externalInstallerPackage = null,
+                errorMessage = "",
+                installStartedAt = null,
+            ).also {
+                tasks.put(it)
+                publishState(it)
+            }
+        }
+        launchTask(record)
+        return true
     }
 
     override fun install(packageName: String) {
@@ -259,6 +285,7 @@ internal class AndroidDownloadDataSource(
                     it.copy(
                         phase = DownloadPhase.DOWNLOADING,
                         errorMessage = "",
+                        installStartedAt = if (record.installAfterDownload) System.currentTimeMillis() else null,
                     )
                 }
                 val events = if (record.installAfterDownload) {
@@ -309,63 +336,126 @@ internal class AndroidDownloadDataSource(
         }
     }
 
-    override suspend fun onPendingUserAction(taskId: String) {
+    override suspend fun onPendingUserAction(taskId: String, sessionId: Int): Boolean {
         restored.await()
-        updateRecord(taskId) { it.copy(phase = DownloadPhase.AWAITING_USER_ACTION) }
+        return lifecycleMutex.withLock {
+            val record = tasks.get(taskId) ?: return@withLock false
+            if (!record.acceptsSession(sessionId)) return@withLock false
+            updateRecord(taskId) { it.copy(phase = DownloadPhase.AWAITING_USER_ACTION) }
+            true
+        }
     }
 
-    override suspend fun onResult(taskId: String, status: Int, message: String?) {
+    override suspend fun onResult(
+        taskId: String,
+        sessionId: Int,
+        status: Int,
+        message: String?,
+        onUserAborted: () -> Unit,
+    ) {
         restored.await()
-        val record = tasks.get(taskId) ?: return
         if (status == PackageInstaller.STATUS_SUCCESS) {
-            // Normally PACKAGE_ADDED/REPLACED wins. This is a safety net for ROMs that suppress
-            // package broadcasts: preserve the same cache-first ordering before completing.
-            if (packageChanges.onPackageChanged(record.request.packageName, installed = true)) {
-                onPackageChanged(record.request.packageName)
+            val record = tasks.get(taskId)?.takeIf { it.acceptsSession(sessionId) } ?: return
+            val packageName = record.request.packageName
+            packages.onPackageChanged(packageName, installed = true)
+            if (completeInstall(taskId, installed = null, sessionId = sessionId)) {
+                mutableInstalledPackages.emit(packageName)
             }
             return
         }
 
-        val hasSavedPackage = record.savedPackageId != null
-        val failureMessage = message ?: "Installation failed ($status)"
-        val shouldShowFailure = status != PackageInstaller.STATUS_FAILURE_ABORTED
-        recordFailure(
-            taskId = taskId,
-            code = if (shouldShowFailure) InstallFailureCode.SESSION else InstallFailureCode.CANCELLED,
-            message = failureMessage,
-        ) {
-            it.copy(
-                phase = if (hasSavedPackage) DownloadPhase.DOWNLOADED else DownloadPhase.FAILED,
-                errorMessage = failureMessage,
-            )
+        lifecycleMutex.withLock {
+            val record = tasks.get(taskId)?.takeIf { it.acceptsSession(sessionId) } ?: return@withLock
+            val failureMessage = message ?: "Installation failed ($status)"
+            val shouldShowFailure = status != PackageInstaller.STATUS_FAILURE_ABORTED
+            if (!shouldShowFailure) onUserAborted()
+            recordFailure(
+                taskId = taskId,
+                code = if (shouldShowFailure) InstallFailureCode.SESSION else InstallFailureCode.CANCELLED,
+                message = failureMessage,
+            ) {
+                it.copy(
+                    phase = if (record.savedPackageId != null) DownloadPhase.DOWNLOADED else DownloadPhase.FAILED,
+                    sessionId = null,
+                    errorMessage = failureMessage,
+                )
+            }
         }
     }
+
+    private fun InstallTaskRecord.acceptsSession(sessionId: Int): Boolean =
+        this.sessionId == sessionId && phase in PendingResultPhases
 
     override suspend fun onPackageChanged(packageName: String) {
         restored.await()
-        val completed = tasks.all().filter { record ->
+        val pending = tasks.all().filter { record ->
             record.request.packageName == packageName &&
-                    record.phase in setOf(DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION)
+                    record.phase in PendingResultPhases
         }
-        completed.forEach { record ->
-            if (!record.request.saveToDownloads) {
-                record.savedPackageId?.let { savedId -> runCatching { packageStore.delete(savedId) } }
-            }
-            tasks.remove(record.id)
-            staging.clear(record.id)
-            removePublishedState(record)
+        if (pending.isEmpty()) {
+            mutableInstalledPackages.emit(packageName)
+            return
         }
-        // This broadcast is the authoritative signal that PackageManager now sees the package.
-        // Emit it even when the install-result callback already removed our task record.
-        mutableInstalledPackages.emit(packageName)
+        val installed = packages.freshInstalledApk(packageName) ?: return
+        var completed = false
+        pending.forEach { record ->
+            if (completeInstall(record.id, installed)) completed = true
+        }
+        if (completed) mutableInstalledPackages.emit(packageName)
     }
 
-    /** commit 后主动确认：STATUS 回调与 PACKAGE_ADDED 广播都可能被 ROM 压制，丢一次就永远卡 INSTALLING。 */
+    override fun reconcilePendingInstalls() {
+        scope.launch {
+            restored.await()
+            tasks.all().filter { it.phase in PendingResultPhases }.forEach { confirmInstalled(it) }
+            packageStore.retryPendingCleanup()
+        }
+    }
+
+    private suspend fun completeInstall(
+        taskId: String,
+        installed: InstalledApk?,
+        sessionId: Int? = null,
+    ): Boolean =
+        lifecycleMutex.withLock {
+            val record = tasks.get(taskId) ?: return@withLock false
+            if (sessionId != null && !record.acceptsSession(sessionId)) return@withLock false
+            if (installed != null && !record.matchesInstall(installed)) return@withLock false
+            if (!record.request.saveToDownloads) {
+                val savedId = record.savedPackageId ?: record.request.sourceSavedPackageId
+                if (savedId != null) {
+                    try {
+                        packageStore.deleteAfterInstall(savedId)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        debugLog("InstallTask") { "Unable to delete APK for ${record.request.packageName}: $error" }
+                    }
+                }
+            }
+            tasks.remove(taskId)
+            staging.clear(taskId)
+            removePublishedState(record)
+            true
+        }
+
+    private fun InstallTaskRecord.matchesInstall(installed: InstalledApk): Boolean =
+        phase in PendingResultPhases &&
+                installed.matchesInstall(request.versionCode, installStartedAt ?: modifiedAt)
+
+    private suspend fun confirmInstalled(record: InstallTaskRecord): Boolean {
+        val packageName = record.request.packageName
+        val installed = packages.freshInstalledApk(packageName) ?: return false
+        if (!record.matchesInstall(installed)) return false
+        packages.onPackageChanged(packageName, installed = true)
+        if (completeInstall(record.id, installed)) mutableInstalledPackages.emit(packageName)
+        return true
+    }
+
+    /** 安装回执和广播可能被 ROM 压制，主动检查实际安装状态。 */
     private suspend fun confirmInstall(taskId: String) {
         val record = tasks.get(taskId) ?: return
         if (record.phase !in PendingResultPhases) return
-        val packageName = record.request.packageName
-        val expected = record.request.versionCode
         // 特权模式无需用户交互，很快就该有结果；标准模式要留出系统确认弹窗的时间
         val timeout = if (preferences.mode() in PrivilegedModes) {
             PRIVILEGED_CONFIRM_TIMEOUT_MS
@@ -374,14 +464,10 @@ internal class AndroidDownloadDataSource(
         }
         var elapsed = 0L
         while (elapsed < timeout) {
-            // 转入 AWAITING_USER_ACTION 后进度由用户掌握，不能按超时判失败
             val current = tasks.get(taskId) ?: return
+            if (current.phase in PendingResultPhases && confirmInstalled(current)) return
+            // 等待用户确认时交由安装广播、应用返回前台或下次启动复查。
             if (current.phase != DownloadPhase.INSTALLING) return
-            val installed = runCatching { packages.freshInstalledVersionCode(packageName) }.getOrNull()
-            if (installed != null && (expected <= 0L || installed >= expected)) {
-                onPackageChanged(packageName)
-                return
-            }
             delay(INSTALL_CONFIRM_INTERVAL_MS)
             elapsed += INSTALL_CONFIRM_INTERVAL_MS
         }
@@ -430,13 +516,22 @@ internal class AndroidDownloadDataSource(
                 )
             }
 
-            is InstallEvent.SessionReady -> updateRecord(taskId) {
-                it.copy(
-                    phase = DownloadPhase.INSTALLING,
-                    progress = 100,
-                    sessionId = event.sessionId,
-                    savedPackageId = event.savedPackageId ?: it.savedPackageId,
-                )
+            is InstallEvent.SessionReady -> {
+                val recorded = lifecycleMutex.withLock {
+                    val current = tasks.get(taskId) ?: return@withLock false
+                    if (current.phase != DownloadPhase.DOWNLOADING &&
+                        current.phase != DownloadPhase.QUEUED
+                    ) return@withLock false
+                    updateRecord(taskId, persistImmediately = true) {
+                        it.copy(
+                            phase = DownloadPhase.INSTALLING,
+                            progress = 100,
+                            sessionId = event.sessionId,
+                            savedPackageId = event.savedPackageId ?: it.savedPackageId,
+                        )
+                    } != null
+                }
+                event.recorded.complete(recorded)
             }
 
             is InstallEvent.Committed -> Unit
@@ -470,9 +565,10 @@ internal class AndroidDownloadDataSource(
 
     private suspend fun updateRecord(
         taskId: String,
+        persistImmediately: Boolean = false,
         transform: (InstallTaskRecord) -> InstallTaskRecord,
     ): InstallTaskRecord? {
-        val updated = tasks.update(taskId, transform) ?: return null
+        val updated = tasks.update(taskId, persistImmediately, transform) ?: return null
         publishState(updated)
         return updated
     }
@@ -545,11 +641,7 @@ internal class AndroidDownloadDataSource(
                         size = artifact.size,
                     )
                 },
-                saveToDownloads = if (preferences.mode() == InstallerMode.THIRD_PARTY) {
-                    preferences.saveToDownloads()
-                } else {
-                    false
-                },
+                saveToDownloads = preferences.saveToDownloads(),
                 sourceSavedPackageId = savedPackageId,
             )
             InstallTaskRecord(
@@ -583,27 +675,15 @@ internal class AndroidDownloadDataSource(
     }
 
     private suspend fun restoreTasks() {
+        packageStore.retryPendingCleanup()
         val records = tasks.all()
         if (records.isEmpty()) {
             staging.retainOnly(emptyList())
             reclaimSessions(emptyList())
             return
         }
-        val installed = runCatching {
-            packages.installedVersionCodes(records.map { it.request.packageName })
-        }.getOrDefault(emptyMap())
         records.forEach { original ->
-            val installedVersion = installed[original.request.packageName]
-            if (original.phase in setOf(DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION) &&
-                original.request.versionCode > 0L &&
-                installedVersion != null && installedVersion >= original.request.versionCode
-            ) {
-                if (original.externalInstallerPackage != null && !original.request.saveToDownloads) {
-                    original.savedPackageId?.let { savedId -> runCatching { packageStore.delete(savedId) } }
-                }
-                tasks.remove(original.id)
-                return@forEach
-            }
+            if (original.phase in PendingResultPhases && confirmInstalled(original)) return@forEach
             var record = if (original.phase in setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING)) {
                 tasks.update(original.id) { it.copy(phase = DownloadPhase.PAUSED) } ?: original
             } else {
@@ -664,7 +744,7 @@ internal class AndroidDownloadDataSource(
         transform: (InstallTaskRecord) -> InstallTaskRecord,
     ) {
         publishFailureAction(code, message)
-        runCatching { updateRecord(taskId, transform) }
+        runCatching { updateRecord(taskId, transform = transform) }
             .onFailure { error -> debugLog("InstallTask") { "Unable to persist failure for $taskId: $error" } }
     }
 
@@ -690,6 +770,7 @@ internal class AndroidDownloadDataSource(
         versionName = request.versionName,
         versionCode = request.versionCode,
         source = request.marketSource,
+        installAfterDownload = installAfterDownload,
     )
 
     private fun DownloadMeta.toInstallRequest(

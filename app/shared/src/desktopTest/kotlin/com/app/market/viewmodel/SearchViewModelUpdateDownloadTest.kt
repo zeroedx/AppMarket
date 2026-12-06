@@ -1,6 +1,7 @@
 package com.app.market.viewmodel
 
 import com.app.market.domain.model.download.DownloadMeta
+import com.app.market.domain.model.download.DownloadPhase
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.download.DownloadTaskKey
 import com.app.market.domain.model.install.DeltaFallback
@@ -41,6 +42,42 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DownloadingAppsResumeTest {
+    @Test
+    fun historicalDownloadResumesItsOriginalTaskWithoutRequestingLatestMetadata() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val sources = RecordingSearchSources()
+            val downloads = RecordingDownloads()
+            val viewModel = DownloadingAppsViewModel(sources, SearchPreferences(), downloads, SilentUiPlatform)
+
+            viewModel.resume(
+                DownloadState(
+                    appId = 17,
+                    packageName = "com.example.history",
+                    displayName = "History",
+                    progress = 25,
+                    phase = DownloadPhase.PAUSED,
+                    versionCode = 12,
+                    source = AppSource.WANDOUJIA,
+                    installAfterDownload = false,
+                )
+            )
+            advanceUntilIdle()
+
+            val (key, refreshedMeta) = downloads.resumed.single()
+            assertEquals(DownloadTaskKey("com.example.history", 12), key)
+            assertNull(refreshedMeta)
+            assertEquals(emptyList(), sources.installRequests)
+            assertEquals(emptyList(), downloads.started)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelUpdateDownloadTest {
@@ -180,11 +217,16 @@ private class RecordingDownloads : DownloadRepository {
     override val deltaFallbacks = MutableSharedFlow<DeltaFallback>()
     override val pendingUserAction = MutableStateFlow<InstallUserAction?>(null)
     val started = mutableListOf<DownloadMeta>()
+    val resumed = mutableListOf<Pair<DownloadTaskKey, DownloadMeta?>>()
 
     override fun start(meta: DownloadMeta, installAfterDownload: Boolean) {
         started += meta
     }
 
+    override suspend fun resume(taskKey: DownloadTaskKey, refreshedMeta: DownloadMeta?): Boolean {
+        resumed += taskKey to refreshedMeta
+        return true
+    }
     override fun install(packageName: String) = Unit
     override fun cancel(packageName: String) = Unit
     override fun cancel(packageName: String, versionCode: Long) = Unit

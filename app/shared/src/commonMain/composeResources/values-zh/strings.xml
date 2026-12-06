@@ -244,12 +244,10 @@
     <string name="installer_delta_fallback_notice">增量回退提示</string>
     <string name="installer_delta_fallback_notice_summary">补丁无法合成、改下整包时弹出提示</string>
     <string name="installer_delta_fallback_toast">%1$s 增量更新失败，回退全量下载：%2$s</string>
-    <string name="installer_save_to_downloads">保存到 Download</string>
-    <string name="installer_save_to_downloads_summary">安装时同时保存到系统 Download 目录</string>
     <string name="installer_no_user_action">无需用户确认</string>
     <string name="installer_no_user_action_summary">尝试在无需用户操作的情况下安装应用</string>
     <string name="installer_delete_after_install">安装完成删除安装包</string>
-    <string name="installer_delete_after_install_summary">仅在安装成功后删除 Download 中的安装包</string>
+    <string name="installer_delete_after_install_summary">安装成功后自动清理本次使用的安装包。关闭后保留安装包。</string>
     <string name="xiaomi_island_optimization">小米超级岛优化</string>
     <string name="focus_notification_optimization">小米焦点通知优化</string>
     <string name="xiaomi_island_optimization_summary">请确保授权 Shizuku 或使用模块绕过白名单</string>

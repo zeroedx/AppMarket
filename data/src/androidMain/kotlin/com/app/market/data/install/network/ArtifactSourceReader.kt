@@ -1,5 +1,7 @@
 package com.app.market.data.install.network
 
+import com.app.market.data.download.completeUnsatisfiedRange
+import com.app.market.data.download.partialDownloadEnd
 import com.app.market.data.install.DeltaFallbackBus
 import com.app.market.data.install.InstallPipelineException
 import com.app.market.data.install.patch.DeltaPatchEngine
@@ -151,8 +153,9 @@ internal class ArtifactSourceReader(
             if (offset > 0L) header(HttpHeaders.Range, "bytes=$offset-")
         }.execute { response ->
             if (offset > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
-                // 服务器已无更多字节：大小未知视为已完整，否则按过期数据重来
-                if (expectedSize <= 0L) return@execute offset
+                if (expectedSize <= 0L &&
+                    completeUnsatisfiedRange(response.headers[HttpHeaders.ContentRange], offset)
+                ) return@execute offset
                 throw StaleStagingException()
             }
             if (!response.status.isSuccess()) {
@@ -166,6 +169,10 @@ internal class ArtifactSourceReader(
             }
             // 服务器忽略 Range 返回全量：丢弃暂存重下
             if (offset > 0L && response.status != HttpStatusCode.PartialContent) throw StaleStagingException()
+            val rangeEnd = if (response.status == HttpStatusCode.PartialContent) {
+                partialDownloadEnd(response.headers[HttpHeaders.ContentRange], offset, expectedSize)
+                    ?: throw StaleStagingException()
+            } else null
             target.parentFile?.mkdirs()
             var transferred = offset
             FileOutputStream(target, offset > 0L).buffered(IO_BUFFER_SIZE).use { output ->
@@ -182,6 +189,7 @@ internal class ArtifactSourceReader(
                     onBytes(transferred)
                 }
             }
+            if (rangeEnd != null && transferred != rangeEnd) throw StaleStagingException()
             transferred
         }
     } catch (error: InstallPipelineException) {

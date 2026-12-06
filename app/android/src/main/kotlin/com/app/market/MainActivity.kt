@@ -15,6 +15,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.app.market.data.install.platform.InstallResultHandler
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketLink
 import com.app.market.domain.model.market.MarketLinkParser
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity(), KoinComponent {
     private val externalSearchKeyword = MutableStateFlow<String?>(null)
     private val externalDownloadsRequest = MutableStateFlow(false)
     private val permissions: AndroidPermissionCoordinator by inject()
+    private val installResults: InstallResultHandler by inject()
     private val updatePreferences: UpdatePreferencesRepository by inject()
     private val themePreferences: ThemePreferencesRepository by inject()
     private var contentReady = false
@@ -143,6 +145,7 @@ class MainActivity : ComponentActivity(), KoinComponent {
     override fun onResume() {
         super.onResume()
         permissions.checkInstalledAppsOnResume()
+        installResults.reconcilePendingInstalls()
     }
 
     override fun onDestroy() {

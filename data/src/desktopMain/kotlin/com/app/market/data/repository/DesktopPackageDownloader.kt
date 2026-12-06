@@ -1,5 +1,7 @@
 package com.app.market.data.repository
 
+import com.app.market.data.download.completeUnsatisfiedRange
+import com.app.market.data.download.partialDownloadEnd
 import com.app.market.data.platform.debugLog
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
@@ -168,9 +170,10 @@ internal class DesktopPackageDownloader(
                 }
             }.execute { response ->
                 if (resumeFrom > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
-                    // 服务器已无更多字节：大小未知视为已完整，否则按过期数据重来
-                    if (part.size > 0L) throw StaleStagingException("range not satisfiable at $resumeFrom")
-                    return@execute
+                    if (part.size <= 0L &&
+                        completeUnsatisfiedRange(response.headers[HttpHeaders.ContentRange], resumeFrom)
+                    ) return@execute
+                    throw StaleStagingException("range not satisfiable at $resumeFrom")
                 }
                 check(response.status.isSuccess()) {
                     "Package download failed: HTTP ${response.status.value}"
@@ -182,6 +185,10 @@ internal class DesktopPackageDownloader(
                 if (resumeFrom > 0L && response.status != HttpStatusCode.PartialContent) {
                     throw StaleStagingException("server ignored Range at $resumeFrom (HTTP ${response.status.value})")
                 }
+                val rangeEnd = if (response.status == HttpStatusCode.PartialContent) {
+                    partialDownloadEnd(response.headers[HttpHeaders.ContentRange], resumeFrom, part.size)
+                        ?: throw StaleStagingException("unexpected Content-Range at $resumeFrom")
+                } else null
                 val options = if (resumeFrom > 0L) {
                     arrayOf(StandardOpenOption.WRITE, StandardOpenOption.APPEND)
                 } else {
@@ -198,6 +205,9 @@ internal class DesktopPackageDownloader(
                         output.write(buffer, 0, read)
                         consume(buffer, read)
                     }
+                }
+                if (rangeEnd != null && transferred != rangeEnd) {
+                    throw StaleStagingException("partial response length does not match Content-Range")
                 }
             }
         }

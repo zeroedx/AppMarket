@@ -10,7 +10,7 @@ internal object InstallerPreferenceKeys {
     val ThirdPartyInstallerPackage = StringPreferenceKey(Namespace, "custom_pkg")
     val SaveToDownloads = BooleanPreferenceKey(Namespace, "save_to_downloads", default = false)
     val SaveToDownloadsMigrated = BooleanPreferenceKey(Namespace, "save_to_downloads_migrated")
-    val LegacyDeleteAfterInstall = BooleanPreferenceKey(Namespace, "delete_after_install")
+    val LegacyDeleteAfterInstall = BooleanPreferenceKey(Namespace, "delete_after_install", default = true)
     val UserActionNotRequired = BooleanPreferenceKey(Namespace, "user_action_not_required", default = false)
     val DeltaUpdate = BooleanPreferenceKey(Namespace, "delta_update", default = true)
     val DeltaFallbackNotice = BooleanPreferenceKey(Namespace, "delta_fallback_notice", default = true)

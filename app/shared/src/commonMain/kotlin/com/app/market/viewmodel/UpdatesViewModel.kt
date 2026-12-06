@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -43,6 +44,7 @@ private data class RawUpdates(
     val checkFailed: Boolean = false,
     val appListPermissionRequired: Boolean = false,
     val all: List<MarketAppInfo> = emptyList(),
+    val installedDuringCheck: Map<String, Long> = emptyMap(),
 )
 
 class UpdatesViewModel(
@@ -107,17 +109,25 @@ class UpdatesViewModel(
                 emptyList()
             }
             if (cached.isNotEmpty()) {
-                _raw.update { if (it.all.isEmpty()) it.copy(all = cached) else it }
+                _raw.update {
+                    if (it.loading && it.all.isEmpty() && prefs.updateSource.value == selectedSource) {
+                        it.copy(all = updatesStillAvailable(cached, it.installedDuringCheck))
+                    } else it
+                }
             }
         }
         viewModelScope.launch {
             packages.changes.collect { change ->
-                val installedVersion = change.installedVersionCode ?: return@collect
                 _raw.update {
+                    val installedVersion = change.installedVersionCode
+                    val installed = if (installedVersion == null) {
+                        it.installedDuringCheck - change.packageName
+                    } else {
+                        it.installedDuringCheck + (change.packageName to installedVersion)
+                    }
                     it.copy(
-                        all = it.all.filterNot { app ->
-                            app.packageName == change.packageName && installedVersion >= app.versionCode
-                        }
+                        all = updatesStillAvailable(it.all, installed),
+                        installedDuringCheck = if (it.loading) installed else emptyMap(),
                     )
                 }
             }
@@ -158,7 +168,12 @@ class UpdatesViewModel(
     private fun runCheck() {
         checkJob?.cancel()
         _raw.update {
-            it.copy(loading = true, checkFailed = false, appListPermissionRequired = false)
+            it.copy(
+                loading = true,
+                checkFailed = false,
+                appListPermissionRequired = false,
+                installedDuringCheck = emptyMap(),
+            )
         }
         checkJob = viewModelScope.launch {
             try {
@@ -168,20 +183,22 @@ class UpdatesViewModel(
                     latestLiveUpdates = updates
                     _raw.update { current ->
                         current.copy(
-                            all = preserveKnownDeltaSizes(current.all, updates),
+                            all = updatesStillAvailable(
+                                preserveKnownDeltaSizes(current.all, updates),
+                                current.installedDuringCheck,
+                            ),
                             appListPermissionRequired = false,
                         )
                     }
                 }
-                val finalUpdates = latestLiveUpdates ?: _raw.value.all
-                _raw.update {
+                val finalUpdates = _raw.updateAndGet {
                     it.copy(
                         loading = false,
                         checkFailed = false,
                         appListPermissionRequired = false,
-                        all = finalUpdates,
+                        all = updatesStillAvailable(latestLiveUpdates ?: it.all, it.installedDuringCheck),
                     )
-                }
+                }.all
                 // The persisted cache predates source-aware rows and is Xiaomi-only.
                 if (selectedSource == AppSource.XIAOMI) prefs.saveCachedUpdates(finalUpdates)
             } catch (_: InstalledPackagesUnavailableException) {
@@ -249,6 +266,13 @@ class UpdatesViewModel(
             updates = visible,
         )
     }
+}
+
+internal fun updatesStillAvailable(
+    updates: List<MarketAppInfo>,
+    installedVersions: Map<String, Long>,
+): List<MarketAppInfo> = updates.filterNot { app ->
+    installedVersions[app.packageName]?.let { it >= app.versionCode } == true
 }
 
 internal fun mergeUpdateSources(

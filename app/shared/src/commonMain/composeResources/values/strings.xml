@@ -243,12 +243,10 @@
     <string name="installer_delta_fallback_notice">Notify on delta fallback</string>
     <string name="installer_delta_fallback_notice_summary">Show a toast when a patch cannot be applied and the full package is downloaded instead</string>
     <string name="installer_delta_fallback_toast">Delta update failed for %1$s, downloading full package: %2$s</string>
-    <string name="installer_save_to_downloads">Save to Download</string>
-    <string name="installer_save_to_downloads_summary">Also save the package to the system Download folder</string>
     <string name="installer_no_user_action">No user confirmation</string>
     <string name="installer_no_user_action_summary">Try to install apps without user interaction</string>
     <string name="installer_delete_after_install">Delete APK after installation</string>
-    <string name="installer_delete_after_install_summary">Delete the package from Download only after installation succeeds</string>
+    <string name="installer_delete_after_install_summary">Clean up the APK after a successful installation. Turn off to keep the APK.</string>
     <string name="xiaomi_island_optimization">Xiaomi Super Island optimization</string>
     <string name="focus_notification_optimization">Xiaomi focus notification optimization</string>
     <string name="xiaomi_island_optimization_summary">Requires Shizuku authorization or a module that bypasses the whitelist</string>

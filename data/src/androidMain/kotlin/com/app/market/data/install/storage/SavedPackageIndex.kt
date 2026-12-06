@@ -28,6 +28,29 @@ internal class SavedPackageIndex(
         writeLocked(readLocked().filterNot { it.id == id })
     }
 
+    suspend fun pendingCleanup(): Set<String> = mutex.withLock { readPendingCleanupLocked() }
+
+    suspend fun markForCleanup(id: String) = mutex.withLock {
+        writePendingCleanupLocked(readPendingCleanupLocked() + id)
+    }
+
+    suspend fun finishCleanup(id: String) = mutex.withLock {
+        val ids = readPendingCleanupLocked()
+        if (id in ids) writePendingCleanupLocked(ids - id)
+    }
+
+    private suspend fun readPendingCleanupLocked(): Set<String> {
+        val raw = preferences.read(PendingCleanupKey) ?: return emptySet()
+        val ids = JSONArray(raw)
+        return buildSet { repeat(ids.length()) { add(ids.getString(it)) } }
+    }
+
+    private suspend fun writePendingCleanupLocked(ids: Set<String>) {
+        val array = JSONArray()
+        ids.forEach { array.put(it) }
+        preferences.put(PendingCleanupKey, array.toString())
+    }
+
     private suspend fun readLocked(): List<SavedPackage> {
         val raw = preferences.read(IndexKey)?.takeIf { it.isNotBlank() } ?: return emptyList()
         return runCatching {
@@ -95,5 +118,6 @@ internal class SavedPackageIndex(
 
     private companion object {
         val IndexKey = StringPreferenceKey("saved_packages", "index")
+        val PendingCleanupKey = StringPreferenceKey("saved_packages", "pending_cleanup")
     }
 }
