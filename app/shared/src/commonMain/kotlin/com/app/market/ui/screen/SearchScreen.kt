@@ -88,8 +88,9 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -376,7 +377,7 @@ private fun SearchResultsList(
                                         exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
                                     ) {
                                         Icon(
-                                            imageVector = MiuixIcons.Close,
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                             contentDescription = null,
                                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             modifier = Modifier

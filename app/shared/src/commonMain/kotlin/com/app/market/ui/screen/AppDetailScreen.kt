@@ -191,13 +191,14 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Play
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -1100,7 +1101,7 @@ private fun VideoPreviewCard(
         ) {
             Icon(
                 modifier = Modifier.padding(start = 2.dp),
-                imageVector = MiuixIcons.Play,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
                 contentDescription = stringResource(Res.string.video_play),
                 tint = Color.White,
             )
@@ -1488,7 +1489,7 @@ private fun DetailMoreMenu(
             minWidth = 32.dp,
         ) {
             Icon(
-                imageVector = MiuixIcons.More,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                 contentDescription = stringResource(Res.string.more_options),
                 tint = MiuixTheme.colorScheme.onSecondaryVariant,
                 modifier = Modifier.size(20.dp),

@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -95,11 +96,13 @@ import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Create
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Update
+import top.yukonga.miuix.kmp.icon.symbol.Create
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Update
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
@@ -282,7 +285,7 @@ fun MainPage(
                             NavigationRailItem(
                                 selected = selectedPage == index,
                                 onClick = { onTabClick(index, tab) },
-                                icon = tab.icon,
+                                icon = tab.rememberIconVector(),
                                 label = stringResource(tab.labelRes),
                             )
                         }
@@ -327,7 +330,7 @@ fun MainPage(
                                         modifier = Modifier.weight(1f),
                                         selected = selectedPage == index,
                                         onClick = { onTabClick(index, tab) },
-                                        icon = tab.icon,
+                                        icon = tab.rememberIconVector(),
                                         label = stringResource(tab.labelRes),
                                         badge = navigationBadge(tab, updatesState.updates.size),
                                     )
@@ -358,7 +361,7 @@ fun MainPage(
                                     val icon: @Composable () -> Unit = {
                                         Icon(
                                             modifier = Modifier.size(22.dp),
-                                            imageVector = tab.icon,
+                                            painter = rememberSymbolPainter(tab.icon),
                                             contentDescription = null,
                                         )
                                     }
@@ -413,13 +416,19 @@ private fun HomePage.toTab(): MainTab = when (this) {
 
 private val MainTab.icon
     get() = when (this) {
-        MainTab.Today -> MiuixIcons.Create
-        MainTab.Games -> MiuixIcons.Play
-        MainTab.Apps -> MiuixIcons.Create
-        MainTab.Updates -> MiuixIcons.Update
-        MainTab.Search -> MiuixIcons.Search
-        MainTab.Settings -> MiuixIcons.Settings
+        MainTab.Today -> MiuixIcons.Symbol.Create
+        MainTab.Games -> MiuixIcons.Symbol.Play
+        MainTab.Apps -> MiuixIcons.Symbol.Create
+        MainTab.Updates -> MiuixIcons.Symbol.Update
+        MainTab.Search -> MiuixIcons.Symbol.Search
+        MainTab.Settings -> MiuixIcons.Symbol.Settings
     }
+
+@Composable
+private fun MainTab.rememberIconVector(): ImageVector {
+    val symbol = icon
+    return remember(symbol) { symbol.toImageVector() }
+}
 
 private val MainTab.labelRes
     get() = when (this) {

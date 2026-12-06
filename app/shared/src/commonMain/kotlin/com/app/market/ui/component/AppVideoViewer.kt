@@ -61,12 +61,13 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.VolumeOff
-import top.yukonga.miuix.kmp.icon.extended.VolumeUp
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
+import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -196,7 +197,7 @@ private fun VideoPlaybackLayer(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Icon(
-                imageVector = MiuixIcons.Close,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                 contentDescription = stringResource(Res.string.video_close),
                 tint = Color.White,
             )
@@ -215,7 +216,7 @@ private fun VideoPlaybackLayer(
             val playing = playerState.isPlaying
             IconButton(onClick = { if (playing) playerState.pause() else playerState.play() }) {
                 Icon(
-                    imageVector = if (playing) MiuixIcons.Pause else MiuixIcons.Play,
+                    painter = rememberSymbolPainter(if (playing) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play),
                     contentDescription = stringResource(
                         if (playing) Res.string.video_pause else Res.string.video_play
                     ),
@@ -253,7 +254,7 @@ private fun VideoPlaybackLayer(
                 },
             ) {
                 Icon(
-                    imageVector = if (muted) MiuixIcons.VolumeOff else MiuixIcons.VolumeUp,
+                    painter = rememberSymbolPainter(if (muted) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp),
                     contentDescription = stringResource(
                         if (muted) Res.string.video_unmute else Res.string.video_mute
                     ),

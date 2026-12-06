@@ -73,7 +73,8 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -356,7 +357,7 @@ fun CollapsibleMarketScaffold(
                             val layoutDirection = LocalLayoutDirection.current
                             IconButton(onClick = onBack) {
                                 Icon(
-                                    imageVector = MiuixIcons.Back,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = stringResource(Res.string.back),
                                     tint = navigationIconTint,
                                     modifier = Modifier.graphicsLayer {
@@ -415,7 +416,7 @@ fun MarketScaffold(
                         val layoutDirection = LocalLayoutDirection.current
                         IconButton(onClick = onBack) {
                             Icon(
-                                imageVector = MiuixIcons.Back,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                 contentDescription = stringResource(Res.string.back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.graphicsLayer {
