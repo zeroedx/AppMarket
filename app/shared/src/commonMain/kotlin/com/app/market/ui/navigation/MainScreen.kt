@@ -103,7 +103,6 @@ import top.yukonga.miuix.kmp.icon.extended.Update
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
-// 主页签集合按平台能力裁剪：桌面端（无法扫描已装应用 / 安装）不含「更新」。
 private enum class MainTab { Today, Games, Apps, Updates, Search, Settings }
 
 @Composable

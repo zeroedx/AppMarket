@@ -3,19 +3,18 @@
 AppMarket follows a Clean Architecture dependency direction:
 
 ```text
-app:android / app:desktop -> app:shared -> domain
-          \-------------> data -------> domain
+app:android -> app:shared -> domain
+            \-> data ------> domain
 ```
 
 ## Modules
 
 - `domain`: platform-independent models and repository contracts. It has no Android, Compose,
   Ktor, DataStore, or Koin dependency.
-- `data`: repository implementations, persistence, Xiaomi API integration, and Android/Desktop
+- `data`: repository implementations, persistence, Xiaomi API integration, and Android
   platform adapters. `dataModules` exposes its Koin graph.
 - `app:shared`: shared Compose UI, ViewModels, and the injected `UiPlatform` app-shell contract.
 - `app:android`: Android application/activity and the Android Koin composition root.
-- `app:desktop`: desktop entry point and the desktop Koin composition root.
 
 ## Dependency Injection
 
@@ -41,7 +40,7 @@ PackageInstaller sessions, Standard/Root/Shizuku backends, and the third-party i
 Third-party installation always publishes the package to Download before launching the selected
 handler. Android framework entry points such as the foreground service, explicit Intent launcher,
 and install-result/package-change receivers remain thin components in `app/android` and resolve
-their collaborators through Koin. Desktop does not register an installer implementation.
+their collaborators through Koin.
 Install tasks persist their phase but keep failure details, dialogs, and permission actions as
 transient process-local state. The Compose root owns selectable, scrollable dialogs and delegates
 platform settings navigation through `UiPlatform`. Notifications are limited to foreground-service

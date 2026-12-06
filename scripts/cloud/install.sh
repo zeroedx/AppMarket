@@ -17,15 +17,8 @@ mkdir -p "$state_dir"
 exec 9>"$state_dir/install.lock"
 flock 9
 
-install_desktop_tools() (
-    packages=()
-    if [[ ! -x "$jdk/bin/javac" || ! -f "$jdk/lib/libawt_xawt.so" ]]; then
-        packages+=(openjdk-21-jdk-headless openjdk-21-jre-headless openjdk-21-jre)
-    fi
-    if [[ ! -x "$state_dir/xvfb/usr/bin/Xvfb" ]]; then
-        packages+=(xvfb)
-    fi
-    if (( ${#packages[@]} == 0 )); then
+install_jdk() (
+    if [[ -x "$jdk/bin/javac" ]]; then
         exit 0
     fi
 
@@ -39,12 +32,9 @@ SOURCES
     apt_opts=(-o "Dir::Etc::sourcelist=$apt_dir/sources.list" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$apt_dir/lists" -o "Dir::Cache::archives=$apt_dir/archives")
     cd "$apt_dir"
     apt-get "${apt_opts[@]}" update
-    apt-get "${apt_opts[@]}" download "${packages[@]}"
-    for archive in ./*.deb; do
-        case "$archive" in
-            ./xvfb_*) dpkg-deb -x "$archive" "$state_dir/xvfb" ;;
-            ./openjdk-21-*) dpkg-deb -x "$archive" "$state_dir/jdk" ;;
-        esac
+    apt-get "${apt_opts[@]}" download openjdk-21-jdk-headless openjdk-21-jre-headless
+    for archive in ./openjdk-21-*.deb; do
+        dpkg-deb -x "$archive" "$state_dir/jdk"
     done
 )
 
@@ -71,16 +61,16 @@ install_android_sdk() (
     done
 )
 
-install_desktop_tools &
-desktop_pid=$!
+install_jdk &
+jdk_pid=$!
 install_android_sdk &
 android_pid=$!
-desktop_status=0
+jdk_status=0
 android_status=0
-wait "$desktop_pid" || desktop_status=$?
+wait "$jdk_pid" || jdk_status=$?
 wait "$android_pid" || android_status=$?
-if (( desktop_status || android_status )); then
-    printf 'Tool installation failed (desktop=%s, Android=%s).\n' "$desktop_status" "$android_status" >&2
+if (( jdk_status || android_status )); then
+    printf 'Tool installation failed (JDK=%s, Android SDK=%s).\n' "$jdk_status" "$android_status" >&2
     exit 1
 fi
 

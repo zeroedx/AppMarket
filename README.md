@@ -1,11 +1,11 @@
 # AppMarket
 
-基于 **Kotlin Multiplatform** 的现代化跨平台应用商店，支持 **Android** 与 **Desktop (JVM)**。采用 **miuix** 设计语言，拥有流畅优雅的视觉交互，聚合多家主流应用源。
+基于 **Kotlin** 和 **Compose Multiplatform** 的 Android 应用商店，采用 **miuix** 设计语言，聚合多家主流应用源。
 
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.10-blue.svg?logo=kotlin)](https://kotlinlang.org)
-[![Compose Multiplatform](https://img.shields.io/badge/Compose%20Multiplatform-1.12.0-blue?logo=jetpackcompose)](https://github.com/JetBrains/compose-multiplatform)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-blue.svg?logo=kotlin)](https://kotlinlang.org)
+[![Compose Multiplatform](https://img.shields.io/badge/Compose%20Multiplatform-1.12.2-blue?logo=jetpackcompose)](https://github.com/JetBrains/compose-multiplatform)
 [![miuix](https://img.shields.io/badge/UI-miuix-FF6900.svg)](https://github.com/compose-miuix-ui/miuix)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Desktop-green.svg)](https://github.com/YuKongA/AppMarket)
+[![Platform](https://img.shields.io/badge/Platform-Android-green.svg)](https://www.android.com/)
 [![Android Min SDK](<https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-brightgreen.svg?logo=android>)](https://android.com)
 [![JDK](https://img.shields.io/badge/JDK-21-orange.svg?logo=openjdk)](https://openjdk.org)
 
@@ -33,8 +33,6 @@
     - [环境要求](#环境要求)
     - [云端开发环境](#云端开发环境)
     - [常用命令](#常用命令)
-      - [Desktop 端](#desktop-端)
-      - [Android 端](#android-端)
   - [运行要求](#运行要求)
   - [开源引用](#开源引用)
   - [免责声明](#免责声明)
@@ -54,7 +52,6 @@
 - **历史版本回退**：接入海量应用历史库，支持按版本追溯并下载历史版本 APK。
 - **设备指纹与机型模拟**：内置预设及自定义 `MarketProfile`（机型、Android 版本、SDK、分辨率、区域等），解决特定厂商或生态专属应用不可见问题。
 - **系统生态深度优化**：支持小米 HyperOS 超级岛优化、焦点通知优化等。
-- **跨平台一致体验**：基于 Compose Multiplatform 打造，同时支持 Android 移动端与桌面端（Windows / macOS / Linux）。
 
 ---
 
@@ -104,39 +101,24 @@
 在 Debian 13（amd64）的云端开发机上，从仓库根目录运行：
 
 ```bash
-# 并行准备 JDK 21、Android SDK 和 Xvfb，重复运行会复用已安装的组件
+# 并行准备 JDK 21 和 Android SDK，重复运行会复用已安装的组件
 ./scripts/cloud/install.sh
 
-# 运行桌面测试并构建 Android Debug APK
+# 运行 Android 本地单元测试并构建 Debug APK
 ./scripts/cloud/gradle.sh --max-workers=4 \
-  :domain:desktopTest :data:desktopTest :app:shared:desktopTest :app:android:assembleDebug
-
-# 在虚拟显示器上启动桌面端，检查窗口并截图
-./scripts/cloud/smoke.sh
+  :domain:testAndroidHostTest :data:testAndroidHostTest :app:shared:testAndroidHostTest :app:android:assembleDebug
 ```
 
-脚本无需 sudo，使用当前环境的 HTTP 代理，并在安装 SDK 时接受 Android SDK 许可。冒烟检查使用云端镜像已有的 `xwininfo` 和 ImageMagick `import`。工具、Gradle 缓存、启动日志 `startup.log` 和窗口截图 `smoke.png` 默认保存在被 Git 忽略的 `.gradle/appmarket-cloud/` 下。已有云端安装可通过 `APPMARKET_CLOUD_STATE_DIR` 和 `GRADLE_USER_HOME` 指向之前的工具目录和 Gradle 缓存。
+脚本无需 sudo，使用当前环境的 HTTP 代理，并在安装 SDK 时接受 Android SDK 许可。工具和 Gradle 缓存默认保存在被 Git 忽略的 `.gradle/appmarket-cloud/` 下。已有云端安装可通过 `APPMARKET_CLOUD_STATE_DIR` 和 `GRADLE_USER_HOME` 指向之前的工具目录和 Gradle 缓存。
 
 ### 常用命令
-
-#### Desktop 端
-
-```bash
-# 快速编译检查桌面端与公共共享模块
-./gradlew :app:shared:compileKotlinDesktop
-
-# 本地直接运行桌面端客户端
-./gradlew :app:desktop:run
-
-# 打包当前操作系统格式的桌面安装包（dmg / deb / msi）
-./gradlew :app:desktop:packageDistributionForCurrentOS
-```
-
-#### Android 端
 
 ```bash
 # 编译 Android 共享模块
 ./gradlew :app:shared:compileAndroidMain
+
+# 运行 Android 本地单元测试
+./gradlew :domain:testAndroidHostTest :data:testAndroidHostTest :app:shared:testAndroidHostTest
 
 # 构建 Android Debug APK
 ./gradlew :app:android:assembleDebug
@@ -149,12 +131,8 @@
 
 ## 运行要求
 
-| 平台        | 最低要求                                   | 推荐配置                                     |
-| :---------- | :----------------------------------------- | :------------------------------------------- |
-| **Android** | Android 8.0 (API 26) 以上                  | Android 10+，已授权 Shizuku 或具备 Root 权限 |
-| **Windows** | Windows 10 x64 / ARM64                     | 安装 JRE/JDK 21+                             |
-| **macOS**   | macOS 12 Monterey 以上                     | Apple Silicon (M系列) 或 Intel x86_64        |
-| **Linux**   | 主流现代发行版（Ubuntu 20.04+、Fedora 等） | 带有 X11 或 Wayland 环境                     |
+- 最低要求为 Android 8.0（API 26）。
+- 推荐 Android 10 或更新版本。静默安装需要已授权的 Shizuku 或 Root 权限。
 
 ---
 

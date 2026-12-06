@@ -253,7 +253,7 @@ fun CategoryTab(
     }
 }
 
-// 不用横向滚动：Compose Desktop 的 horizontalScroll 不响应鼠标拖动，换行排布在桌面 / 手机都能看全所有分类
+// 分类换行排布，使窄屏可直接看到所有选项。
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> SelectionChips(

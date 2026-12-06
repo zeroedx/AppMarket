@@ -1,6 +1,6 @@
 # AppMarket
 
-Kotlin Multiplatform（Android + Desktop）应用商店客户端，UI 使用 Compose Multiplatform + miuix（`top.yukonga.miuix.kmp`）。
+Android 应用商店客户端，UI 使用 Compose Multiplatform + miuix（`top.yukonga.miuix.kmp`）。
 
 ## UI 设计规范：垂直间距
 
@@ -40,5 +40,5 @@ Kotlin Multiplatform（Android + Desktop）应用商店客户端，UI 使用 Com
 
 ## 构建验证
 
-- 快速编译检查（commonMain + desktop）：`.\gradlew.bat :app:shared:compileKotlinDesktop`
-- Android 目标：`.\gradlew.bat :app:shared:compileAndroidMain`
+- 快速编译检查：`./gradlew :app:shared:compileAndroidMain`
+- Android Debug APK：`./gradlew :app:android:assembleDebug`

@@ -8,7 +8,7 @@ import com.app.market.resources.install
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
-/** 平台不支持直接安装（桌面端）时，「安装」动作实际是保存安装包，文案改用「下载」。 */
+/** 无法直接安装时，使用「下载」提示用户保存安装包。 */
 @Composable
 fun installActionText(): String {
     val uiPlatform = koinInject<UiPlatform>()

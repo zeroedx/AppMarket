@@ -10,15 +10,14 @@ kotlin {
         compileSdk { version = release(ProjectConfig.Android.COMPILE_SDK) }
         minSdk = ProjectConfig.Android.MIN_SDK
         namespace = "${ProjectConfig.PACKAGE_NAME}.domain"
+        withHostTestBuilder {}
     }
-
-    jvm("desktop")
 
     sourceSets {
         commonMain.dependencies {
             api(libs.kotlinx.coroutines.core)
         }
-        named("desktopTest").dependencies {
+        named("androidHostTest").dependencies {
             implementation(kotlin("test-junit"))
         }
     }

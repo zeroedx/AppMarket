@@ -20,12 +20,10 @@ kotlin {
         }
         minSdk = ProjectConfig.Android.MIN_SDK
         namespace = "${ProjectConfig.PACKAGE_NAME}.app.shared"
+        withHostTestBuilder {}
     }
 
-    jvm("desktop")
-
     sourceSets {
-        val desktopMain = getByName("desktopMain")
         val commonMain = getByName("commonMain") {
             kotlin.srcDir(generatedSrcDir.map { it.dir("kotlin") })
         }
@@ -58,12 +56,8 @@ kotlin {
             implementation(libs.androidx.core.ktx)
         }
 
-        desktopMain.dependencies {
-            implementation(compose.desktop.currentOs)
-        }
-
-        getByName("desktopTest").dependencies {
-            implementation(kotlin("test"))
+        getByName("androidHostTest").dependencies {
+            implementation(kotlin("test-junit"))
             implementation(libs.kotlinx.coroutines.test)
         }
 

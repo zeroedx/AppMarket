@@ -324,7 +324,6 @@ fun SettingsTab(
             }
             item { SectionTitle(text = stringResource(Res.string.general)) }
             item {
-                // 桌面端无「更新」页，首页选项相应剔除
                 val homePageOptions = if (appManagementSupported) {
                     listOf(HomePage.TODAY, HomePage.UPDATES, HomePage.SEARCH)
                 } else {

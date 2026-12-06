@@ -482,8 +482,7 @@ fun HidingMainTabScaffold(
     val scrollBehavior = MiuixScrollBehavior()
     val density = LocalDensity.current
     val surfaceColor = MiuixTheme.colorScheme.surface
-    // Desktop windows report no status-bar inset, so the top bar would have no
-    // progressive blur/gradient at all there. Fall back to a default height.
+    // Keep the top-bar overlay visible when the status-bar inset is zero.
     val statusBarGradientHeight = with(density) {
         (WindowInsets.statusBars.getTop(density).toDp() * 2).coerceAtLeast(56.dp)
     }

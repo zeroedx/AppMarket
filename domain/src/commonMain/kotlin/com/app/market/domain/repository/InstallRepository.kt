@@ -4,7 +4,7 @@ import com.app.market.domain.model.install.InstallEvent
 import com.app.market.domain.model.install.InstallRequest
 import kotlinx.coroutines.flow.Flow
 
-/** Android implements this boundary; desktop does not register an installer. */
+/** Android installation operations and session lifecycle. */
 interface InstallRepository {
     fun install(request: InstallRequest): Flow<InstallEvent>
     suspend fun cancel(id: String)

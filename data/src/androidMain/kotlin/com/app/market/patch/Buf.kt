@@ -183,7 +183,7 @@ internal class MappedBufAllocator(private val dir: File, private val prefix: Str
     }
 
     override fun close() {
-        // Windows 上映射未回收前删除会失败，留给 deleteOnExit 兜底；Linux/Android 直接删除成功
+        // 文件删除失败时留给 deleteOnExit 兜底。
         for (file in temps) if (!file.delete()) file.deleteOnExit()
         temps.clear()
     }
