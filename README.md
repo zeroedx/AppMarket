@@ -31,6 +31,7 @@
   - [安装方式与安装器](#安装方式与安装器)
   - [编译与开发](#编译与开发)
     - [环境要求](#环境要求)
+    - [云端开发环境](#云端开发环境)
     - [常用命令](#常用命令)
       - [Desktop 端](#desktop-端)
       - [Android 端](#android-端)
@@ -97,6 +98,24 @@
 - **JDK 21** 或更高版本
 - **Android SDK**（编译 Android 客户端需要，`compileSdk = 37`, `minSdk = 26`）
 - **Gradle**（推荐使用项目自带的 Gradle Wrapper）
+
+### 云端开发环境
+
+在 Debian 13（amd64）的云端开发机上，从仓库根目录运行：
+
+```bash
+# 并行准备 JDK 21、Android SDK 和 Xvfb，重复运行会复用已安装的组件
+./scripts/cloud/install.sh
+
+# 运行桌面测试并构建 Android Debug APK
+./scripts/cloud/gradle.sh --max-workers=4 \
+  :domain:desktopTest :data:desktopTest :app:shared:desktopTest :app:android:assembleDebug
+
+# 在虚拟显示器上启动桌面端，检查窗口并截图
+./scripts/cloud/smoke.sh
+```
+
+脚本无需 sudo，使用当前环境的 HTTP 代理，并在安装 SDK 时接受 Android SDK 许可。冒烟检查使用云端镜像已有的 `xwininfo` 和 ImageMagick `import`。工具、Gradle 缓存、启动日志 `startup.log` 和窗口截图 `smoke.png` 默认保存在被 Git 忽略的 `.gradle/appmarket-cloud/` 下。已有云端安装可通过 `APPMARKET_CLOUD_STATE_DIR` 和 `GRADLE_USER_HOME` 指向之前的工具目录和 Gradle 缓存。
 
 ### 常用命令
 
